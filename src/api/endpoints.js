@@ -43,6 +43,7 @@ export const download_request_endpoint = "/api/download_request";
 export const dataset_activity_endpoint = "/api/dataset_activity";
 export const dataset_activity_filters_endpoint = "/api/dataset_activity/filters";
 export const access_file_endpoint = "/api/access_file";
+export const cloud_native_file_endpoint = "/api/cloud_native_file";
 export const access_file_status_endpoint = "/api/access_file/status";
 export const access_file_schema_endpoint = "/api/access_file/schema";
 export const access_file_table_endpoint = "/api/access_file/table";

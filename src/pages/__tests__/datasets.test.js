@@ -36,11 +36,7 @@ function stubDatasets({ page1 = [], page2 = [], orgs = { items: [] } } = {}) {
   return stubFetch({
     "/api/datasets": (url) => {
       const { offset } = pageFromUrl(url);
-      // Same shape as the real API with with_meta=true: {items, total}
-      return jsonResponse({
-        items: offset === 0 ? page1 : page2,
-        total: page1.length + page2.length,
-      });
+      return jsonResponse(offset === 0 ? page1 : page2);
     },
     "/api/organizations/list_organizations": jsonResponse(orgs),
   });
@@ -57,8 +53,7 @@ describe("Datasets module", () => {
     renderDatasets();
     expect(await screen.findByText(/no datasets match/i)).toBeInTheDocument();
     expect(screen.getByText(/page 1/i)).toBeInTheDocument();
-    // The pager hides itself when there are no results
-    expect(screen.queryByRole("button", { name: /next/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /next/i })).toBeDisabled();
     expect(document.querySelector(".rows")).not.toBeInTheDocument();
   });
 

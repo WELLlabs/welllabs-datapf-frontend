@@ -87,3 +87,13 @@ test("shows the server's message and Escape cancels", async () => {
   fireEvent.keyDown(document, { key: "Escape" });
   expect(onCancel).toHaveBeenCalled();
 });
+
+test("people with an account can sign in instead and come back here", () => {
+  window.history.pushState({}, "", "/dataset-info?dataset_id=ds-1");
+  render(<DownloadRequestModal target={target} onDone={jest.fn()} onCancel={jest.fn()} />);
+  expect(screen.getByText(/Already have an account\?/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    `/signin?next=${encodeURIComponent("/dataset-info?dataset_id=ds-1")}`
+  );
+});

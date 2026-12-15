@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import Ic from "./wd/Icons";
 import { download_request_endpoint } from "../api/endpoints";
+import { currentPath, signinPath } from "../utils/returnTo";
 
 const STORAGE_KEY = "odp.downloadForm";
 const EMPTY = { name: "", email: "", organisation: "", purpose: "" };
@@ -169,6 +170,11 @@ export function DownloadRequestModal({ target, onDone, onCancel }) {
             </p>
           </div>
           <div className="modal-body">
+            <p className="dl-signin">
+              Already have an account?{" "}
+              <a href={signinPath(currentPath())}>Sign in</a> to download without this form.
+              You&rsquo;ll come back to this page.
+            </p>
             {serverError && (
               <div className="form-note err" role="alert">
                 <span>{serverError}</span>

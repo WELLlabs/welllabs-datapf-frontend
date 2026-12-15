@@ -110,7 +110,7 @@ function Profile() {
     };
 
     checkAuthAndApplyParams();
-  }, [navigate, searchParams]);
+  }, [navigate, searchParams, setSearchParams, verifyUser]);
 
   // Fetch profile data
   useEffect(() => {
