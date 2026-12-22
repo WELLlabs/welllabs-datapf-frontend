@@ -9,19 +9,22 @@ import { DatasetRow, DatasetCard, normalize, useOrganizationNames } from "../com
 import Pagination, { PAGE_SIZE_OPTIONS } from "../components/wd/Pagination";
 import { AVAILABILITY_OPTIONS, availabilityLabel, parseAvailability } from "../constants/availability";
 
-
-async function countDatasets(topic) {
-  const STEP = 50;
+// Used when the API returns a plain list and no total. Walk the same page
+// size the list uses, so a full page is not mistaken for the whole result.
+async function countDatasets(topic, pageSize) {
   let count = 0;
   for (let i = 0; i < 40; i++) {
-    const params = new URLSearchParams({ limit: String(STEP), offset: String(i * STEP) });
+    const params = new URLSearchParams({
+      limit: String(pageSize),
+      offset: String(i * pageSize),
+    });
     if (topic) params.set("topic", topic);
     const res = await fetch(`${datasets_endpoint}?${params.toString()}`, { credentials: "include" });
     if (!res.ok) return null;
     const data = await res.json();
     const arr = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
     count += arr.length;
-    if (arr.length < STEP) return count;
+    if (arr.length < pageSize) return count;
   }
   return null;
 }
@@ -72,9 +75,7 @@ export default function Datasets() {
           : parseInt(res.headers.get("X-Total-Count"), 10);
         let knownTotal = Number.isFinite(t) ? t : null;
         if (knownTotal == null) {
-          // Fallback for an API that does not report a total yet: count the
-          // visible datasets by walking the list in pages of 50.
-          knownTotal = await countDatasets(topic);
+          knownTotal = await countDatasets(topic, pageSize);
           if (!active) return;
         }
         setTotal(knownTotal);
@@ -111,7 +112,7 @@ export default function Datasets() {
   }, [datasets, filters, isAuthenticated, orgNames]);
 
   const totalPages = total != null ? Math.max(1, Math.ceil(total / pageSize)) : null;
-  // Filters run on the current page only, so a filtered view shows its own count
+  // Filters run on the current page only, so a filtered view shows its own count.
   const filtered = !isAuthenticated && (filters.availability.length > 0 || filters.org.length > 0);
   const count = filtered ? shown.length : (total ?? shown.length);
   const goTo = (p) => {

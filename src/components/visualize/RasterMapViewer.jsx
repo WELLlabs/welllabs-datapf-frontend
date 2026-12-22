@@ -21,10 +21,16 @@ const INDIA_VIEW = { longitude: 78.96, latitude: 20.59, zoom: 4 };
  * Raster preview through TiTiler.
  *
  * The server has already checked the georeferencing (georefStatus):
- *  - "unplaceable": no map; georefNote says why.
+ *  - "unplaceable": the file cannot go on the map, so it is drawn as a
+ *    flat image in its own pixel grid (TiTiler /preview); georefNote says
+ *    why. The file's CRS is not changed or guessed.
  *  - "assumed": the file's CRS was missing or wrong and was fixed in the
  *    preview copy; georefNote says what was assumed.
  *  - "ok": drawn as is.
+ *
+ * TileJSON bounds that are not degrees (a CRS that does not match the
+ * coordinates) also fall back to the flat image. Only a file TiTiler cannot
+ * read at all (no geotransform) ends with a message.
  *
  * How it is drawn depends on the bands TiTiler reports:
  *  - a colour table (land-use classes): the file's own colours;
@@ -46,6 +52,7 @@ export default function RasterMapViewer({
   const [meta, setMeta] = useState(null);
   const [render, setRender] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const [imageFailed, setImageFailed] = useState(false);
   const unplaceable = georefStatus === "unplaceable";
 
   useEffect(() => {
@@ -86,12 +93,15 @@ export default function RasterMapViewer({
   );
 
   // 1. What TiTiler can read: bounds (always WGS84 in TileJSON), bands, zooms.
+  //    A raster the server called unplaceable skips TileJSON: it is drawn
+  //    flat, so only its bands matter.
   useEffect(() => {
-    if (unplaceable || !titilerUrl || !accessUrl) return undefined;
+    if (!titilerUrl || !accessUrl) return undefined;
     let cancelled = false;
     setMeta(null);
     setRender(null);
     setError("");
+    setImageFailed(false);
     (async () => {
       const problems = [];
       const note = (e) => {
@@ -99,11 +109,11 @@ export default function RasterMapViewer({
         return null;
       };
       const [tilejson, info] = await Promise.all([
-        getJson("WebMercatorQuad/tilejson.json").catch(note),
+        unplaceable ? null : getJson("WebMercatorQuad/tilejson.json").catch(note),
         getJson("info").catch(note),
       ]);
       if (cancelled) return;
-      if (!tilejson && !info) {
+      if (!unplaceable && !tilejson && !info) {
         setError(
           `The map server could not open this raster (${problems[0] || "no response"}). ` +
             "Check that the TiTiler service is running and can reach the file storage."
@@ -113,7 +123,7 @@ export default function RasterMapViewer({
       const bounds = normaliseBounds(tilejson && tilejson.bounds);
       setMeta({
         bounds: bounds.box,
-        badGeoref: bounds.invalid,
+        flat: unplaceable || bounds.invalid,
         maxzoom: Number.isFinite(tilejson && tilejson.maxzoom) ? tilejson.maxzoom : undefined,
         info: info || {},
       });
@@ -123,7 +133,7 @@ export default function RasterMapViewer({
 
   // 2. How to draw it.
   useEffect(() => {
-    if (!meta || meta.badGeoref) return undefined;
+    if (!meta) return undefined;
     let cancelled = false;
     (async () => {
       const plan = await planRender(meta.info, { bidx, rescale, getJson });
@@ -132,21 +142,33 @@ export default function RasterMapViewer({
     return () => { cancelled = true; };
   }, [meta, bidx, rescale, getJson]);
 
-  const tiles = useMemo(() => {
-    if (!render || !titilerUrl || !accessUrl) return [];
+  const drawParams = useMemo(() => {
+    if (!render || !titilerUrl || !accessUrl) return "";
     const params = new URLSearchParams({ url: accessUrl });
     render.bands.forEach((b) => params.append("bidx", String(b)));
     if (render.rescale) params.set("rescale", render.rescale);
     if (render.ramp) params.set("colormap_name", colormapName);
     if (render.nodata != null) params.set("nodata", String(render.nodata));
-    return [`${titilerUrl}/tiles/WebMercatorQuad/{z}/{x}/{y}.png?${params.toString()}`];
+    return params.toString();
   }, [render, titilerUrl, accessUrl, colormapName]);
 
-  if (unplaceable) {
+  const tiles = drawParams
+    ? [`${titilerUrl}/tiles/WebMercatorQuad/{z}/{x}/{y}.png?${drawParams}`]
+    : [];
+  // The whole raster in its own pixel grid, no reprojection, so a CRS that
+  // does not match the coordinates does not matter.
+  const previewSrc = drawParams ? `${titilerUrl}/preview.png?${drawParams}&max_size=1600` : "";
+
+  const flatNote =
+    georefNote ||
+    "The file's coordinate reference system does not match its coordinates (for example, it is labelled as " +
+      "latitude and longitude but its coordinates are in metres).";
+
+  // Not even a flat image could be drawn (for example, no geotransform).
+  if ((unplaceable && !titilerUrl) || (meta && meta.flat && imageFailed)) {
     return (
-      <Message title="This raster cannot be placed on the map">
-        {georefNote ||
-          "The file's location information is missing or does not match its coordinates. Download the file to open it in GIS software."}
+      <Message title="This raster cannot be shown">
+        {flatNote} Download the file to open it in GIS software.
       </Message>
     );
   }
@@ -168,20 +190,30 @@ export default function RasterMapViewer({
       </Message>
     );
   }
-  if (meta && meta.badGeoref) {
-    return (
-      <Message title="This raster cannot be placed on the map">
-        The file&apos;s coordinate reference system does not match its coordinates (for example, it is labelled as
-        latitude/longitude but its coordinates are in metres). Download the file to open it in GIS software, or
-        re-upload it with the correct CRS.
-      </Message>
-    );
-  }
   if (render && render.empty) {
     return (
       <Message title="Nothing to draw">
         Every pixel in this raster is marked as no-data, so the map would be empty. Download the file to check it.
       </Message>
+    );
+  }
+  if (meta && meta.flat) {
+    if (!render) return <div className="empty"><p>Loading raster image…</p></div>;
+    return (
+      <div className="preview-map">
+        <div role="note" style={styles.note}>
+          <strong>Shown as an image, not on the map.</strong> {flatNote}
+        </div>
+        <div style={styles.flatFrame}>
+          <img
+            src={previewSrc}
+            alt="Raster preview without a basemap"
+            style={styles.flatImage}
+            onError={() => setImageFailed(true)}
+          />
+        </div>
+        <Legend render={render} colormapName={colormapName} />
+      </div>
     );
   }
   if (!mapMod || !meta || !render) {
@@ -225,14 +257,19 @@ export default function RasterMapViewer({
           <Layer id="viz-cog-layer" type="raster" />
         </Source>
       </Map>
-      {render.ramp && colormapName === "viridis" && (
-        <div style={styles.legend} aria-label="Colour scale">
-          <span>{fmtLegend(render.min)}</span>
-          <span style={styles.legendBar} />
-          <span>{fmtLegend(render.max)}</span>
-          {render.bandLabel && <span style={{ marginLeft: 6 }}>{render.bandLabel}</span>}
-        </div>
-      )}
+      <Legend render={render} colormapName={colormapName} />
+    </div>
+  );
+}
+
+function Legend({ render, colormapName }) {
+  if (!render.ramp || colormapName !== "viridis") return null;
+  return (
+    <div style={styles.legend} aria-label="Colour scale">
+      <span>{fmtLegend(render.min)}</span>
+      <span style={styles.legendBar} />
+      <span>{fmtLegend(render.max)}</span>
+      {render.bandLabel && <span style={{ marginLeft: 6 }}>{render.bandLabel}</span>}
     </div>
   );
 }
@@ -364,6 +401,17 @@ const styles = {
     fontSize: 13,
     lineHeight: 1.5,
   },
+  flatFrame: {
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "center",
+    height: "70vh",
+    background: "#F4F4F1",
+    border: "1px solid #E5E5E0",
+    borderRadius: 10,
+    overflow: "hidden",
+  },
+  flatImage: { maxWidth: "100%", maxHeight: "100%", objectFit: "contain", imageRendering: "pixelated" },
   legend: { display: "flex", alignItems: "center", gap: 10, marginTop: 10, fontSize: 12, color: "#475569" },
   legendBar: {
     display: "inline-block",

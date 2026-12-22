@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { login_options_endpoint, signin_endpoint } from "../api/endpoints";
 import { BrandLockup } from "../branding";
+import { safeNext } from "../utils/returnTo";
 
 const BrandMark = () => <BrandLockup className="auth-brand" />;
 
@@ -14,18 +15,25 @@ function SignIn() {
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const { signIn, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // The page to go back to, for example a dataset whose download form had
+  // a "Sign in" link. Only paths on this site are accepted.
+  const next = safeNext(searchParams.get("next"));
   const formRef = useRef(null);
 
-  // Redirect authenticated users to dashboard (single navigation; no navigate in handleSubmit)
+  // Redirect authenticated users (single navigation; no navigate in handleSubmit):
+  // back to the page they came from, otherwise to their dashboard.
   useEffect(() => {
     if (!authLoading && user) {
       if (user.profile_complete === false) {
         navigate("/complete-profile", { replace: true });
+      } else if (next) {
+        navigate(next, { replace: true });
       } else {
         navigate(`/dashboard?userId=${user.id}`, { replace: true });
       }
     }
-  }, [authLoading, user, navigate]);
+  }, [authLoading, user, navigate, next]);
 
   useEffect(() => {
     fetch(login_options_endpoint, { credentials: "include" })
@@ -171,7 +179,7 @@ function SignIn() {
             <div className="auth-or">or</div>
             <a
               className="gbtn"
-              href="/api/auth/google"
+              href={next ? `/api/auth/google?next=${encodeURIComponent(next)}` : "/api/auth/google"}
             >
               Sign in with Google
             </a>

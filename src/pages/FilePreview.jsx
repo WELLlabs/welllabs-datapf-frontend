@@ -210,7 +210,13 @@ export default function FilePreview() {
                 <TableChartViewer fileId={fileId} />
               )}
               {viewer === "vector_map" && (
-                <VectorMapViewer url={payload.access_url} format={payload.format} />
+                <VectorMapViewer
+                  url={payload.access_url}
+                  format={payload.format}
+                  layers={payload.layers}
+                  titilerUrl={payload.titiler_url}
+                  layersNotShown={payload.layers_not_shown}
+                />
               )}
               {viewer === "raster_map" && (
                 <RasterMapViewer

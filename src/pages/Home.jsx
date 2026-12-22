@@ -213,6 +213,7 @@ export default function Home() {
       <section className="wrap" id="top-contributors" style={{ padding: "var(--s8) 0 0" }}>
         <div className="section-head">
           <div><span className="eyebrow">Ranked</span><h2 className="section-title" style={{ marginTop: 8 }}>Top contributors</h2></div>
+          <Link className="link-arrow" to="/contributors">View all <Ic name="arrow" size={16} /></Link>
         </div>
         <div className="contrib-grid">
           {contributors.slice(0, 12).map((c, i) => {

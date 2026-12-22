@@ -4,7 +4,6 @@ import axios from "axios";
 import Select from "react-select";
 import { me_endpoint, organizations_endpoint } from "../api/endpoints";
 import { clearOrganizationNamesCache } from "../components/wd/DatasetItems";
-import Contour from "../components/wd/Contour";
 import Ic from "../components/wd/Icons";
 
 const PERMISSION_DENIED =

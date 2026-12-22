@@ -4,9 +4,9 @@ import { useAuth } from "../contexts/AuthContext";
 import Ic from "../components/wd/Icons";
 import Contour from "../components/wd/Contour";
 import TagMultiSelect from "../components/wd/TagMultiSelect";
+import DatasetActivityLog from "../components/DatasetActivityLog";
+import { useDownloadForm } from "../components/DownloadRequestForm";
 import { useToast } from "../components/wd/Toast";
-import { useBranding } from "../branding";
-import { dsLink } from "../components/wd/DatasetItems";
 import {
   approve_dataset_endpoint,
   dataset_info_endpoint,
@@ -19,6 +19,7 @@ import {
   organization_by_id_endpoint,
   dataset_owners_endpoint,
   list_organizations_endpoint,
+  cloud_native_file_endpoint,
 } from "../api/endpoints";
 import {
   AVAILABILITY_OPTIONS,
@@ -148,8 +149,6 @@ function DatasetInfo() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
-  const toast = useToast();
-  const { productName } = useBranding();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dataset, setDataset] = useState(null);
@@ -161,7 +160,15 @@ function DatasetInfo() {
     add_file: false,
     approval: false,
     manage_owners: false,
+    view_activity: false,
+    delete_cloud_native: false,
   });
+  const { askForDownloadForm, downloadFormModal } = useDownloadForm();
+  const toast = useToast();
+  const [cloudToRemove, setCloudToRemove] = useState(null);
+  const [removingCloud, setRemovingCloud] = useState(false);
+  const [cloudRemoveError, setCloudRemoveError] = useState("");
+  const [activityRefreshKey, setActivityRefreshKey] = useState(0);
   const [showOwnersModal, setShowOwnersModal] = useState(false);
   const [ownerMembers, setOwnerMembers] = useState([]);
   const [ownerOrgs, setOwnerOrgs] = useState([]);
@@ -186,7 +193,6 @@ function DatasetInfo() {
   // Presentational-only UI state (accordions, read-more, copy feedback)
   const [openFiles, setOpenFiles] = useState({});
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [citeCopied, setCiteCopied] = useState(false);
 
   // Dataset edit modal state
   const [datasetEdit, dispatchDatasetEdit] = useReducer(
@@ -271,8 +277,11 @@ function DatasetInfo() {
           add_file: false,
           approval: false,
           manage_owners: false,
+          view_activity: false,
+          delete_cloud_native: false,
         }
       );
+      setActivityRefreshKey((k) => k + 1);
     } catch (err) {
       console.error("Error fetching dataset info:", err);
       setError(err.message || "Error loading dataset information");
@@ -412,6 +421,34 @@ function DatasetInfo() {
     }
   };
 
+  /**
+   * GET a download endpoint. Visitors who are not signed in fill in the
+   * download form first; its ID goes with the request. If the server asks for
+   * the form anyway (for example, a session that expired), the form is shown
+   * and the request tried once more. Resolves null when the form is cancelled.
+   */
+  const fetchDownload = async (endpoint, params, target) => {
+    let formId = null;
+    if (!user) {
+      formId = await askForDownloadForm(target);
+      if (!formId) return null;
+      params.set("download_request_id", formId);
+    }
+    const get = () =>
+      fetch(`${endpoint}?${params.toString()}`, {
+        method: "GET",
+        credentials: "include",
+      });
+    let response = await get();
+    if (response.status === 428 && !formId) {
+      formId = await askForDownloadForm(target);
+      if (!formId) return null;
+      params.set("download_request_id", formId);
+      response = await get();
+    }
+    return response;
+  };
+
   const handleDownload = async (file) => {
     // Validate required file properties
     if (!file || !file.file_id) {
@@ -429,13 +466,13 @@ function DatasetInfo() {
       const params = new URLSearchParams({
         file_id: file.file_id,
       });
-      const downloadUrl = `${download_url_endpoint}?${params.toString()}`;
-
       // Fetch the presigned download URL
-      const response = await fetch(downloadUrl, {
-        method: "GET",
-        credentials: "include",
+      const response = await fetchDownload(download_url_endpoint, params, {
+        datasetId: dataset?.dataset_id,
+        fileId: file.file_id,
+        title: file.file_title || file.file_name,
       });
+      if (!response) return;
 
       // Handle HTTP errors
       if (!response.ok) {
@@ -462,6 +499,9 @@ function DatasetInfo() {
             break;
           case 404:
             errorMessage = "File not found. It may have been deleted.";
+            break;
+          case 428:
+            // The download form was not accepted; keep the server's message.
             break;
           case 500:
             errorMessage = "Server error. Please try again later.";
@@ -552,10 +592,12 @@ function DatasetInfo() {
     setDownloadError("");
     try {
       const params = new URLSearchParams({ dataset_id: dataset.dataset_id });
-      const response = await fetch(`${download_dataset_endpoint}?${params.toString()}`, {
-        method: "GET",
-        credentials: "include",
+      const response = await fetchDownload(download_dataset_endpoint, params, {
+        datasetId: dataset.dataset_id,
+        fileId: null,
+        title: dataset.dataset_title,
       });
+      if (!response) return;
       if (!response.ok) {
         let errorMessage = "Failed to download dataset";
         try {
@@ -608,6 +650,37 @@ function DatasetInfo() {
     } finally {
       downloadingDatasetRef.current = false;
       setDownloadingDataset(false);
+    }
+  };
+
+  const handleRemoveCloudCopy = async () => {
+    const file = cloudToRemove;
+    if (!file?.file_id) return;
+    setRemovingCloud(true);
+    setCloudRemoveError("");
+    try {
+      const params = new URLSearchParams({ file_id: file.file_id });
+      const response = await fetch(`${cloud_native_file_endpoint}?${params.toString()}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        let msg = "The cloud-optimised copy could not be removed.";
+        try {
+          const body = await response.json();
+          if (typeof body?.detail === "string") msg = body.detail;
+        } catch {
+          // keep default message
+        }
+        throw new Error(msg);
+      }
+      setCloudToRemove(null);
+      toast("Cloud-optimised copy removed");
+      fetchDatasetInfo();
+    } catch (err) {
+      setCloudRemoveError(err.message || "The cloud-optimised copy could not be removed.");
+    } finally {
+      setRemovingCloud(false);
     }
   };
 
@@ -1220,42 +1293,12 @@ function DatasetInfo() {
   const availabilityText = availabilityLabel(dataset.availability);
   const isPublic = parseAvailability(dataset.availability) === AVAILABILITY_PUBLIC;
   const geoVal = files.map((f) => f.geography).find(Boolean) || "";
-  const licenseVal = files.map((f) => f.permissions).find(Boolean) || "";
   const timeVal = formatDateShort(dataset.modified_at || dataset.created_at);
   const timeValCreated = formatDateShort(dataset.created_at);
   const description = normalizeText(dataset.dataset_description);
   const isLongDesc = description.length > DESC_PREVIEW_CHARS;
   const tagsList =
     dataset.tags && Array.isArray(dataset.tags) ? dataset.tags : [];
-
-  const citeText =
-    files.map((f) => f.cite_as).find(Boolean) ||
-    `${orgName || "Unknown source"} (${
-      dataset.created_at ? new Date(dataset.created_at).getFullYear() : new Date().getFullYear()
-    }). ${dataset.dataset_title || "Untitled dataset"} [Dataset]. ${productName}.${
-      licenseVal ? " " + licenseVal + "." : ""
-    }`;
-
-  // Provenance is built from any file-level source/provenance info.
-  const provSteps = files
-    .filter((f) => f.source || f.provenance)
-    .map((f) => ({
-      title: f.file_title || "File",
-      meta: f.source || "",
-      detail: f.provenance || "",
-    }));
-  const hasProvenance = provSteps.length > 0;
-
-  const copyCitation = () => {
-    try {
-      if (navigator.clipboard) navigator.clipboard.writeText(citeText);
-    } catch {
-      // ignore clipboard failures
-    }
-    setCiteCopied(true);
-    toast("Citation copied to clipboard");
-    setTimeout(() => setCiteCopied(false), 1900);
-  };
 
   const datasetId = searchParams.get("dataset_id");
 
@@ -1839,6 +1882,20 @@ function DatasetInfo() {
                                           ? "Processing"
                                           : "Not generated"}
                                     </span>
+                                    {privileges.delete_cloud_native && file.cloud_native_copy && (
+                                      <button
+                                        type="button"
+                                        className="cloud-native-remove"
+                                        onClick={() => {
+                                          setCloudRemoveError("");
+                                          setCloudToRemove(file);
+                                        }}
+                                        title="Remove the cloud-optimised copy the platform made of this file"
+                                      >
+                                        <Ic name="trash" size={12} sw={2} />
+                                        Remove copy
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                                 )}
@@ -1902,88 +1959,10 @@ function DatasetInfo() {
               )}
             </section>
 
-            {/* {hasProvenance && (
-              <section className="sec" id="sec-provenance">
-                <div className="sec-label">How it was produced</div>
-                <h2 className="display">Provenance</h2>
-                <div className="prov">
-                  {provSteps.map((s, i) => (
-                    <div className="prov-step" key={i}>
-                      <div className="prov-rail">
-                        <div className="prov-dot">
-                          <Ic name="file" size={16} sw={1.8} />
-                        </div>
-                        <div className="prov-line"></div>
-                      </div>
-                      <div className="prov-body">
-                        <b>{s.title}</b>
-                        {s.meta && <div className="pm">{s.meta}</div>}
-                        {s.detail && <p>{s.detail}</p>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            <section className="sec" id="sec-usage">
-              <div className="sec-label">How can I use this data?</div>
-              <h2 className="display">Usage &amp; citation</h2>
-              <div className="usage-lead">
-                <span className="license-chip">
-                  <Ic name="lic" size={15} sw={2} />
-                  {licenseVal || "License not specified"}
-                </span>
-                <span className="muted" style={{ fontSize: "14px" }}>
-                  {isPublic
-                    ? "Publicly available for use with attribution"
-                    : "Access controlled — request permission to reuse"}
-                </span>
-              </div>
-              <div className="usage-grid">
-                <div className="ubox">
-                  <h4>What you can do</h4>
-                  <p>
-                    Reuse and adapt this dataset in line with its license
-                    {licenseVal ? ` (${licenseVal})` : ""}. Give appropriate credit
-                    to {orgName || "the source organization"} and indicate any changes
-                    you make.
-                  </p>
-                </div>
-                <div className="ubox">
-                  <h4>Attribution</h4>
-                  <p>
-                    Cite {orgName || "the source organization"} as the source and link
-                    back to this dataset. A ready-to-use citation is below.
-                  </p>
-                </div>
-              </div>
-              <h4
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: ".14em",
-                  textTransform: "uppercase",
-                  color: "var(--faint)",
-                  marginBottom: "12px",
-                }}
-              >
-                Cite this dataset
-              </h4>
-              <div className="cite-block">
-                <div className="ct">{citeText}</div>
-                <button
-                  className={"copy-btn" + (citeCopied ? " done" : "")}
-                  onClick={copyCitation}
-                >
-                  <Ic name={citeCopied ? "check" : "cite"} size={15} sw={2} />
-                  <span>{citeCopied ? "Copied" : "Copy citation"}</span>
-                </button>
-              </div>
-            </section> */}
           </div>
 
           <aside>
-            <div className="rail">
+            <div className={"rail" + (privileges.view_activity ? " has-activity" : "")}>
               <div className="rail-card">
                 <h4>Details</h4>
                 <div className="rrow">
@@ -2018,10 +1997,6 @@ function DatasetInfo() {
                   <span className="k">Status</span>
                   <span className="v">{dataset.approved ? "Approved" : "Pending"}</span>
                 </div>
-                {/* <div className="rrow">
-                  <span className="k">License</span>
-                  <span className="v mono">{licenseVal || "N/A"}</span>
-                </div> */}
                 <div className="rrow">
                   <span className="k">Files</span>
                   <span className="v mono">{files.length}</span>
@@ -2050,6 +2025,13 @@ function DatasetInfo() {
                     : "Preparing zip…"
                   : "Download"}
               </button>
+              {privileges.view_activity && datasetId && (
+                <DatasetActivityLog
+                  datasetId={datasetId}
+                  refreshKey={activityRefreshKey}
+                  currentUserId={user?.id}
+                />
+              )}
             </div>
           </aside>
         </div>
@@ -2338,6 +2320,57 @@ function DatasetInfo() {
                 disabled={deletingDataset}
               >
                 {deletingDataset ? "Deleting…" : "Delete dataset"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {downloadFormModal}
+
+      {/* Remove cloud-optimised copy */}
+      {cloudToRemove && (
+        <div
+          className="cmdk-overlay show"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="remove-cloud-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !removingCloud) setCloudToRemove(null);
+          }}
+        >
+          <div className="modal-card">
+            <div className="modal-head">
+              <h3 id="remove-cloud-title">Remove cloud-optimised copy?</h3>
+              <p>{cloudToRemove.file_title || cloudToRemove.file_name}</p>
+            </div>
+            <div className="modal-body">
+              <p style={{ fontSize: "14px", color: "var(--ink-soft)", lineHeight: 1.55 }}>
+                This deletes the copy the platform made for previews. The uploaded file is not
+                affected and can still be downloaded. A new copy is made the next time someone
+                previews this file.
+              </p>
+              {cloudRemoveError && (
+                <div className="form-note err" role="alert" style={{ marginTop: "12px", marginBottom: 0 }}>
+                  <span>{cloudRemoveError}</span>
+                </div>
+              )}
+            </div>
+            <div className="modal-foot">
+              <button
+                className="btn btn-ghost"
+                onClick={() => setCloudToRemove(null)}
+                disabled={removingCloud}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                style={{ background: "#b3402f", borderColor: "#b3402f" }}
+                onClick={handleRemoveCloudCopy}
+                disabled={removingCloud}
+              >
+                {removingCloud ? "Removing\u2026" : "Remove copy"}
               </button>
             </div>
           </div>
