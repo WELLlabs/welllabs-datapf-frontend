@@ -579,7 +579,7 @@ export function ActivityLogDialog({ datasetId, currentUserId, onClose }) {
  * Activity for a dataset, read from the audit log, as a card in the page's
  * right-hand rail. The card shows the newest few entries; "See all activity"
  * opens a pop-up with filters and pages, so the page never grows with the log.
- * Shown only to users with privileges.view_activity.
+ * Shown to any signed-in user (privileges.view_activity).
  * `refreshKey` changes when the page reloads the dataset after an action.
  */
 export default function DatasetActivityLog({ datasetId, refreshKey, currentUserId }) {
