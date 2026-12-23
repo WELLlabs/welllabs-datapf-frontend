@@ -1962,7 +1962,7 @@ function DatasetInfo() {
           </div>
 
           <aside>
-            <div className={"rail" + (privileges.view_activity ? " has-activity" : "")}>
+            <div className={"rail" + (privileges.view_activity && user ? " has-activity" : "")}>
               <div className="rail-card">
                 <h4>Details</h4>
                 <div className="rrow">
@@ -2025,7 +2025,7 @@ function DatasetInfo() {
                     : "Preparing zip…"
                   : "Download"}
               </button>
-              {privileges.view_activity && datasetId && (
+              {privileges.view_activity && user && datasetId && (
                 <DatasetActivityLog
                   datasetId={datasetId}
                   refreshKey={activityRefreshKey}
