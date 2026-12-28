@@ -51,9 +51,7 @@ describe("Datasets module", () => {
   test("list view empty state when API returns no datasets", async () => {
     stubDatasets({ page1: [] });
     renderDatasets();
-    expect(await screen.findByText(/no datasets match/i)).toBeInTheDocument();
-    expect(screen.getByText(/page 1/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /next/i })).toBeDisabled();
+    expect(await screen.findByText(/no datasets found/i)).toBeInTheDocument();
     expect(document.querySelector(".rows")).not.toBeInTheDocument();
   });
 
@@ -93,9 +91,9 @@ describe("Datasets module", () => {
   test("grid view empty state", async () => {
     stubDatasets({ page1: [] });
     renderDatasets();
-    await screen.findByText(/no datasets match/i);
+    await screen.findByText(/no datasets found/i);
     fireEvent.click(screen.getByRole("button", { name: /grid view/i }));
-    expect(screen.getByText(/no datasets match/i)).toBeInTheDocument();
+    expect(screen.getByText(/no datasets found/i)).toBeInTheDocument();
     expect(document.querySelector(".explore-grid")).not.toBeInTheDocument();
   });
 

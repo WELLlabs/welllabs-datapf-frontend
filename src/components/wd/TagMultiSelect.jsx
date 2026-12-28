@@ -156,7 +156,7 @@ export default function TagMultiSelect({
             <div className="tag-suggest-empty">Searching tags…</div>
           )}
           {!loading && !query.trim() && suggestions.length > 0 && (
-            <div className="tag-suggest-empty">Recently and frequently used</div>
+            <div className="tag-suggest-empty">Suggested tags</div>
           )}
           {suggestions.map((s) => (
             <button

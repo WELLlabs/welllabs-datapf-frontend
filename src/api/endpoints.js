@@ -39,7 +39,6 @@ export const user_dataset_counts_endpoint = "/api/user_dataset_counts";
 export const datasets_endpoint = "/api/datasets";
 export const download_url_endpoint = "/api/download_url";
 export const download_dataset_endpoint = "/api/download_dataset";
-export const download_request_endpoint = "/api/download_request";
 export const dataset_activity_endpoint = "/api/dataset_activity";
 export const dataset_activity_filters_endpoint = "/api/dataset_activity/filters";
 export const access_file_endpoint = "/api/access_file";

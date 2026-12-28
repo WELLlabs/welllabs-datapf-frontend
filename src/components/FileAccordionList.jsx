@@ -17,6 +17,7 @@ export const PERMISSION_OPTIONS = [
   "CC BY-NC-SA: Attribution-NonCommercial-ShareAlike",
   "CC BY-ND: Attribution-NoDerivatives",
   "CC BY-NC-ND: Attribution-NonCommercial-NoDerivatives",
+  "GODL: Government Open Data License",
 ];
 
 function invalidNote() {
@@ -174,12 +175,11 @@ export default function FileAccordionList({
                     <label>Permissions / licence</label>
                     <select
                       value={item.permissions}
-                      
                       onChange={(e) => onField(item.key, "permissions", e.target.value)}
                       disabled={disabled}
                     >
                       {PERMISSION_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt} selected={opt === PERMISSION_OPTIONS[1]}>
+                        <option key={opt} value={opt}>
                           {opt}
                         </option>
                       ))}
