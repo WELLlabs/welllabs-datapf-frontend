@@ -228,7 +228,7 @@ export default function Datasets() {
           ) : shown.length === 0 ? (
             <div className="empty">
               <div className="eic"><Ic name="search" size={24} sw={1.6} /></div>
-              <h3 className="display">No datasets match</h3>
+              <h3 className="display">No datasets found</h3>
               <p>Try removing a filter or searching for a place, topic or organization.</p>
               {chips.length > 0 && <button className="btn btn-ghost" onClick={clearAll}>Clear filters</button>}
             </div>

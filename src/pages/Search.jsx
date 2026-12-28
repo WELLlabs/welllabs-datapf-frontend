@@ -142,7 +142,7 @@ export default function Search() {
     if (searchWithinOrg && !orgId?.trim()) return;
     runSearch(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultsApplied, searchWithinOrg, orgId, selectedTags, selectedTopics, urlQ]);
+  }, [defaultsApplied, searchWithinOrg, orgId, selectedTags, selectedTopics, startDate, endDate, urlQ]);
 
   const tagCountByValue = useMemo(() => {
     const m = {};
@@ -292,7 +292,7 @@ export default function Search() {
           ) : hasSearched && result.length === 0 ? (
             <div className="empty">
               <div className="eic"><Ic name="search" size={24} sw={1.6} /></div>
-              <h3 className="display">No results found</h3>
+              <h3 className="display">No datasets found</h3>
               <p>Try different terms, a place, topic or organization.</p>
             </div>
           ) : (

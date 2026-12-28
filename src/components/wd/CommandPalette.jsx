@@ -300,7 +300,7 @@ export function CommandPalette({ children }) {
               </div>
             )}
             {q.trim() && !loading && rows.length === 1 && rows[0].kind === "all" && (
-              <div className="cmdk-empty">No exact hits. Press <kbd>↵</kbd> to search for “{q.trim()}”.</div>
+              <div className="cmdk-empty">No datasets found. Press <kbd>↵</kbd> to search for “{q.trim()}”.</div>
             )}
             {rows.map((it, i) => {
               const section = sectionFor(it.kind);

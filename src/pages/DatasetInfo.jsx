@@ -2538,6 +2538,9 @@ function DatasetInfo() {
                     <option value="CC BY-NC-ND: Attribution-NonCommercial-NoDerivatives">
                       CC BY-NC-ND: Attribution-NonCommercial-NoDerivatives
                     </option>
+                    <option value="GODL: Government Open Data License">
+                      GODL: Government Open Data License
+                    </option>
                   </select>
                 </div>
                 <div className="field">
