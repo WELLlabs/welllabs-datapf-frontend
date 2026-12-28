@@ -17,6 +17,7 @@ function renderSignIn(path = "/signin") {
         <Route path="/dashboard" element={<div>Dashboard landing</div>} />
         <Route path="/complete-profile" element={<div>Complete profile</div>} />
         <Route path="/signup" element={<div>Sign up page</div>} />
+        <Route path="/dataset-info" element={<div>Dataset page</div>} />
       </Routes>
     </MemoryRouter>
   );
@@ -118,6 +119,37 @@ describe("SignIn module", () => {
     expect(global.fetch).toHaveBeenCalledWith(
       "/api/auth/signin",
       expect.objectContaining({ method: "POST", credentials: "include" })
+    );
+  });
+
+  test("returns a signed-in user to the page in ?next=", async () => {
+    useAuth.mockReturnValue({
+      ...signedInAuth(),
+      user: { id: "u-1", profile_complete: true },
+      loading: false,
+    });
+    renderSignIn(`/signin?next=${encodeURIComponent("/dataset-info?dataset_id=ds-1")}`);
+    expect(await screen.findByText("Dataset page")).toBeInTheDocument();
+  });
+
+  test("ignores a ?next= that points to another site", async () => {
+    useAuth.mockReturnValue({
+      ...signedInAuth(),
+      user: { id: "u-1", profile_complete: true },
+      loading: false,
+    });
+    renderSignIn(`/signin?next=${encodeURIComponent("//evil.example.com/x")}`);
+    expect(await screen.findByText("Dashboard landing")).toBeInTheDocument();
+  });
+
+  test("Google sign-in carries ?next= through", async () => {
+    stubFetch({
+      "/api/auth/login-options": jsonResponse({ google_enabled: true }),
+    });
+    renderSignIn(`/signin?next=${encodeURIComponent("/dataset-info?dataset_id=ds-1")}`);
+    expect(await screen.findByRole("link", { name: /sign in with google/i })).toHaveAttribute(
+      "href",
+      `/api/auth/google?next=${encodeURIComponent("/dataset-info?dataset_id=ds-1")}`
     );
   });
 });

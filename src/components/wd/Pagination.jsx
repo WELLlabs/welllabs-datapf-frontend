@@ -44,8 +44,6 @@ export default function Pagination({
   className = "",
 }) {
   const known = typeof total === "number" && Number.isFinite(total);
-  if (known && total === 0) return null;
-
   const totalPages = known ? Math.max(1, Math.ceil(total / pageSize)) : null;
   const canPrev = page > 1;
   const canNext = known ? page < totalPages : hasMore;

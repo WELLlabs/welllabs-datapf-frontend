@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import RasterMapViewer, { normaliseBounds } from "../RasterMapViewer";
 
 jest.mock("maplibre-gl", () => ({}));
@@ -33,10 +33,12 @@ function mockTiTiler({
 
 const props = { accessUrl: "https://bucket/k.tif", titilerUrl: "/titiler/cog" };
 
-test("a raster whose CRS does not match its coordinates shows a clear message", async () => {
+test("a raster whose CRS does not match its coordinates is drawn as a flat image", async () => {
   mockTiTiler({ bounds: [2412614.78, 2021805.48, 5899790.78, 5595613.48], colorinterp: ["palette"] });
   render(<RasterMapViewer {...props} />);
-  expect(await screen.findByText(/cannot be placed on the map/i)).toBeInTheDocument();
+  const img = await screen.findByRole("img", { name: /without a basemap/i });
+  expect(img.getAttribute("src")).toMatch(/^\/titiler\/cog\/preview\.png\?url=/);
+  expect(screen.getByRole("note")).toHaveTextContent(/not on the map/i);
   expect(screen.queryByTestId("map")).not.toBeInTheDocument();
 });
 
@@ -59,14 +61,26 @@ test("a continuous raster is stretched to its values and the view fits its bound
   expect(view.bounds).toEqual([[77.5, 12.9], [77.7, 13.1]]);
 });
 
-test("the server's verdict that a raster cannot be placed is shown without calling TiTiler", async () => {
-  global.fetch = jest.fn();
+test("a raster the server cannot place is drawn as a flat image with the server's note", async () => {
+  mockTiTiler({ bounds: [77.5, 12.9, 77.7, 13.1] });
   render(
     <RasterMapViewer {...props} georefStatus="unplaceable" georefNote="Several projections fit (EPSG:32643, EPSG:32644)." />
   );
-  expect(await screen.findByText(/cannot be placed on the map/i)).toBeInTheDocument();
-  expect(screen.getByText(/Several projections fit/)).toBeInTheDocument();
-  expect(global.fetch).not.toHaveBeenCalled();
+  const img = await screen.findByRole("img", { name: /without a basemap/i });
+  expect(img.getAttribute("src")).toMatch(/preview\.png\?.*rescale=0\.1%2C0\.9.*colormap_name=viridis/);
+  expect(screen.getByRole("note")).toHaveTextContent(/Several projections fit/);
+  expect(screen.getByLabelText("Colour scale")).toBeInTheDocument();
+  expect(global.fetch.mock.calls.some(([u]) => u.includes("tilejson"))).toBe(false);
+  expect(screen.queryByTestId("map")).not.toBeInTheDocument();
+});
+
+test("when even the flat image cannot be drawn, a message replaces it", async () => {
+  mockTiTiler({ bounds: [77.5, 12.9, 77.7, 13.1] });
+  render(<RasterMapViewer {...props} georefStatus="unplaceable" georefNote="The file has no location information." />);
+  const img = await screen.findByRole("img", { name: /without a basemap/i });
+  fireEvent.error(img);
+  expect(await screen.findByText(/cannot be shown/i)).toBeInTheDocument();
+  expect(screen.getByText(/no location information/)).toBeInTheDocument();
 });
 
 test("an assumed CRS is explained above the map", async () => {
